@@ -17,7 +17,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
       - run: ruff check src/
-      - run: black --check src/ tests/
+      - run: python -m black --check src/ tests/
 
   typecheck:
     name: Type Check
