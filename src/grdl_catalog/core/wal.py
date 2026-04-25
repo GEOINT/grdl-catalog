@@ -3,7 +3,7 @@ grdl_catalog.core.wal — Date-partitioned Write-Ahead Log for catalog mutations
 """
 
 import threading
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from grdl_catalog.core.models import WalEntry
@@ -24,7 +24,7 @@ class ChangeLog:
 
     def _get_log_path(self, timestamp: datetime | None = None) -> Path:
         """Return the path to the log file for a given timestamp (default today)."""
-        dt = timestamp or datetime.utcnow()
+        dt = timestamp or datetime.now(UTC)
         return self.root / f"{dt.strftime('%Y-%m-%d')}.log"
 
     def append(self, entry: WalEntry) -> None:
@@ -37,8 +37,6 @@ class ChangeLog:
     def query(self, since: datetime) -> list[WalEntry]:
         """Retrieve all log entries since a specific timestamp."""
         if since.tzinfo is None:
-            from datetime import UTC
-
             since = since.replace(tzinfo=UTC)
 
         entries = []

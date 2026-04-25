@@ -46,6 +46,7 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: >-
           pytest tests/
+          -p no:napari
           -x -q
           --cov=grdl_catalog
           --cov-branch
