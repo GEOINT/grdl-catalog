@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grdl-catalog"
-version = "0.1.0"
+version = "0.1.1"
 description = "Decentralized GRDL artifact catalog server"
 readme = "README.md"
 license = {text = "MIT"}
@@ -23,7 +23,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Image Processing",
 ]
 dependencies = [
-    "grdl-runtime>=0.1.0",
+    "grdl-runtime>=0.1.2",
     "fastapi[all]>=0.100.0",
     "uvicorn>=0.23.0",
     "pydantic>=2.0.0",
@@ -71,3 +71,4 @@ warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
 ignore_missing_imports = true
+
