@@ -15,6 +15,8 @@ from grdl_catalog.core.manager import CatalogManager
 from grdl_catalog.core.sneakernet import export_bundle, import_bundle
 from grdl_catalog.core.store import ComponentFileStore
 from grdl_catalog.server.app import create_app
+
+grdl_rt = pytest.importorskip("grdl_rt")
 from grdl_rt.catalog import FilesystemArtifactCatalog, open_catalog
 from grdl_rt.execution.tags import ImageModality, WorkflowTags
 from grdl_rt.execution.workflow import ProcessingStep, WorkflowDefinition

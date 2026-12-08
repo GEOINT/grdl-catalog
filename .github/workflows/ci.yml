@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install "grdl @ git+https://github.com/GEOINT/grdl.git@main"
       - run: pip install -e ".[dev]"
       - run: ruff check src/
       - run: python -m black --check src/ tests/
@@ -27,6 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install "grdl @ git+https://github.com/GEOINT/grdl.git@main"
       - run: pip install -e ".[dev]"
       - run: mypy src/
 
@@ -43,6 +45,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - run: pip install "grdl @ git+https://github.com/GEOINT/grdl.git@main"
       - run: pip install -e ".[dev]"
       - run: >-
           pytest tests/
