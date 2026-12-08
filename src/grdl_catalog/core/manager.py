@@ -9,6 +9,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
 
+from packaging.version import InvalidVersion, Version
+
+from grdl.catalog.base import ArtifactCatalogBase
+from grdl.catalog.models import Artifact
 from grdl_catalog.core.index import IndexStore, YamlIndexStore
 from grdl_catalog.core.models import (
     Component,
@@ -20,8 +24,16 @@ from grdl_catalog.core.store import ComponentFileStore, ComponentStore
 from grdl_catalog.core.wal import ChangeLog
 
 
+def _version_key(version_str: str) -> tuple[int, Version | str]:
+    """Return a sortable SemVer key with string fallback for non-PEP440 tags."""
+    try:
+        return (1, Version(version_str))
+    except InvalidVersion:
+        return (0, version_str)
+
+
 class CatalogManager:
-    """Manages the lifecycle of components in a local catalog.
+    """Manages the lifecycle of components and artifacts in a local catalog.
 
     **Concurrency Model**: Thread-safe. Uses an internal lock to
     ensure atomicity of multi-step mutation operations (e.g.,
@@ -35,7 +47,7 @@ class CatalogManager:
         index: IndexStore | None = None,
         wal: ChangeLog | None = None,
         on_change: Callable[[WalEntry], None] | None = None,
-    ):
+    ) -> None:
         self.root = Path(root_dir)
         self.root.mkdir(parents=True, exist_ok=True)
 
@@ -49,18 +61,24 @@ class CatalogManager:
         self,
         component_id: str,
         version: str,
-        stream: BinaryIO,
+        stream: BinaryIO | None = None,
         name: str | None = None,
         description: str | None = None,
         category: str | None = None,
         modalities: list[str] | None = None,
         author: str | None = None,
         dependencies: list[str] | None = None,
+        sha256_hash: str | None = None,
     ) -> Component:
         """Publish a new version of a component."""
         with self._mutation_lock:
-            # 1. Store the blob and get its hash
-            sha256_hash = self.store.put(stream)
+            # 1. Store the blob (if stream given) or use pre-computed digest
+            if stream is not None:
+                resolved_hash = self.store.put(stream)
+            elif sha256_hash:
+                resolved_hash = sha256_hash.lower()
+            else:
+                raise ValueError("Either stream or sha256_hash must be provided.")
 
             now = datetime.now(UTC)
 
@@ -83,15 +101,16 @@ class CatalogManager:
 
             cv = ComponentVersion(
                 ver=version,
-                hash=sha256_hash,
+                hash=resolved_hash,
                 ts=now,
                 aut=author,
                 deps=dependencies or [],
             )
 
             component.versions[version] = cv
-            # Update latest version if this is higher (simplistic lexicographical for now)
-            if version >= component.latest_version:
+            if not component.latest_version or _version_key(version) >= _version_key(
+                component.latest_version
+            ):
                 component.latest_version = version
 
             self.index.add_component(component)
@@ -102,8 +121,13 @@ class CatalogManager:
                 act=WalAction.PUBLISH,
                 cid=component_id,
                 ver=version,
-                hash=sha256_hash,
-                meta=cv.model_dump(),
+                hash=resolved_hash,
+                meta={
+                    "nam": component.name,
+                    "dsc": component.description,
+                    "cat": component.category,
+                    **cv.model_dump(),
+                },
             )
             self.wal.append(entry)
 
@@ -112,6 +136,42 @@ class CatalogManager:
                 self.on_change(entry)
 
             return component
+
+    def publish_artifact(
+        self,
+        artifact: Artifact,
+        stream: BinaryIO | None = None,
+    ) -> Artifact:
+        """Publish a canonical ``grdl.catalog.Artifact`` (processor or workflow)."""
+        with self._mutation_lock:
+            if stream is not None:
+                artifact.sha256_hash = self.store.put(stream)
+
+            now = datetime.now(UTC)
+            if artifact.published_at is None:
+                artifact.published_at = now.isoformat()
+
+            if isinstance(self.index, ArtifactCatalogBase):
+                self.index.add_artifact(artifact)
+            else:
+                raise TypeError(
+                    f"Index backend {type(self.index).__name__} does not implement ArtifactCatalogBase"
+                )
+
+            entry = WalEntry(
+                ts=now,
+                act=WalAction.PUBLISH,
+                cid=artifact.processor_class or artifact.name,
+                ver=artifact.version,
+                hash=artifact.sha256_hash or "",
+                meta=artifact.to_dict(),
+            )
+            self.wal.append(entry)
+
+            if self.on_change:
+                self.on_change(entry)
+
+            return artifact
 
     def yank(self, component_id: str, version: str | None = None) -> bool:
         """Remove a version or an entire component from the catalog."""
@@ -127,7 +187,9 @@ class CatalogManager:
                     cv = component.versions.pop(version)
                     if component.latest_version == version:
                         if component.versions:
-                            component.latest_version = max(component.versions.keys())
+                            component.latest_version = max(
+                                component.versions.keys(), key=_version_key
+                            )
                         else:
                             component.latest_version = ""
 
@@ -145,7 +207,6 @@ class CatalogManager:
                         self.on_change(entry)
                     return True
             else:
-                # Yank entire component
                 latest_cv = component.versions.get(component.latest_version)
                 self.index.delete_component(component_id)
                 entry = WalEntry(
@@ -165,6 +226,14 @@ class CatalogManager:
     def list(self) -> list[Component]:
         """List all components."""
         return self.index.list_components()
+
+    def list_artifacts(
+        self, artifact_type: str | None = None
+    ) -> builtins.list[Artifact]:
+        """List all canonical ``Artifact`` entries in the catalog."""
+        if isinstance(self.index, ArtifactCatalogBase):
+            return self.index.list_artifacts(artifact_type=artifact_type)
+        return []
 
     def get_changes(self, since: datetime) -> builtins.list[WalEntry]:
         """Query the change log."""

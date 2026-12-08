@@ -1,0 +1,54 @@
+{% set name = "grdl-catalog" %}
+{% set version = "0.2.0" %}
+
+package:
+  name: {{ name|lower }}
+  version: {{ version }}
+
+source:
+  path: ..
+
+build:
+  number: 0
+  noarch: python
+  script: {{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vv
+  entry_points:
+    - grdl-catalog = grdl_catalog.cli.main:main
+
+requirements:
+  host:
+    - python >=3.11
+    - pip
+    - setuptools >=68.0
+    - wheel
+  run:
+    - python >=3.11
+    - grdl >=0.8.1
+    - pydantic >=2.0.0
+    - pyyaml >=6.0
+    - packaging >=23.0
+    - httpx >=0.24.1
+    - click >=8.1
+
+test:
+  imports:
+    - grdl_catalog
+    - grdl_catalog.core.curator
+  requires:
+    - pip
+  commands:
+    - pip check
+    - grdl-catalog --help
+
+about:
+  home: https://github.com/GEOINT/grdl-catalog
+  license: MIT
+  license_family: MIT
+  license_file: LICENSE
+  summary: Decentralized GRDL artifact catalog server and curator
+  dev_url: https://github.com/GEOINT/grdl-catalog
+
+extra:
+  recipe-maintainers:
+    - geoint
+
